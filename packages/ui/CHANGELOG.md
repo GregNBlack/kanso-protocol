@@ -1,5 +1,11 @@
 # @kanso-protocol/ui
 
+## 5.21.1
+
+### Patch Changes
+
+- 9ad37d0: Keep hover popovers open across the trigger and panel, support focus interaction, and cancel delayed listeners on close. Activate menu items with Enter and Space. Flip and constrain select dropdowns at viewport edges and remove portaled panels when their component is destroyed.
+
 ## 5.21.0
 
 ### Minor Changes
