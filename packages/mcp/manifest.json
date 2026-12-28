@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-29T20:55:03.719Z",
+  "generatedAt": "2026-12-28T10:41:12.963Z",
   "version": "4.5.0",
   "totals": {
     "components": 43,
@@ -2888,7 +2888,13 @@
         "xl"
       ],
       "keyboardPatterns": [
-        "Escape"
+        "ArrowUp",
+        "ArrowDown",
+        "Home",
+        "End",
+        "Enter",
+        "Escape",
+        "Space"
       ],
       "docsUrl": "https://gregnblack.github.io/kanso-protocol/?path=/docs/components-select--docs",
       "sourcePath": "packages/ui/select/src/select.component.ts",
