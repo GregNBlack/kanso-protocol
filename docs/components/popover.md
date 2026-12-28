@@ -1,12 +1,23 @@
 # Popover
 
-> Floating panel with optional header / body / footer and a directional arrow. Visual chrome only — positioning, show/hide and portaling are the caller's responsibility.
+> Floating panel with optional header, body, footer, and a directional arrow. Use `KpPopoverDirective` to attach it or a dropdown menu to a trigger.
 
 ## Contract
 
-Popover is the *body* of a floating panel — a card with header, body, footer, and an optional pointer-arrow attaching it to a trigger. Like Tooltip, it deliberately does **not** own positioning or lifecycle: no trigger input, no hover/focus wiring, no floating-UI placement. Plug it into your overlay stack (CDK Overlay, Floating UI, a portal) and let Popover be the content.
+Import `KpPopoverDirective` from `@kanso-protocol/ui/popover`. The directive owns opening, closing, viewport positioning, and portaling to `document.body` or the nearest open dialog. It accepts a template containing a menu, a form, or `kp-popover` content.
 
-This keeps the visual contract stable across wildly different positioning implementations, which is exactly what "I already have an overlay layer" teams need.
+```html
+<button kpButton [kpPopover]="actions" #menu="kpPopover" aria-haspopup="menu">Actions</button>
+<ng-template #actions>
+  <kp-dropdown-menu>
+    <kp-menu-item label="Edit" (click)="edit(); menu.close()" />
+  </kp-dropdown-menu>
+</ng-template>
+```
+
+The default trigger is click. Set `kpPopoverTrigger="hover"` for pointer and focus interaction. A hover panel remains open while the pointer or focus moves into it. Escape closes the panel. Outside pointer presses close it, and scrolling or resizing repositions it. For manual control, set `kpPopoverTrigger="manual"` and call `open()`, `close()`, or `toggle()` on the directive.
+
+The `kp-popover` component supplies the panel appearance. Existing overlay integrations can render this component inside their own overlay container.
 
 ### Anatomy
 

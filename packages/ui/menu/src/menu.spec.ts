@@ -192,3 +192,21 @@ describe('Menu (DropdownMenu + MenuItem)', () => {
     });
   });
 });
+
+describe('KpMenuItemComponent keyboard activation', () => {
+  it('activates once on Enter or Space and ignores disabled items', () => {
+    TestBed.configureTestingModule({ imports: [KpMenuItemComponent] });
+    const fix = TestBed.createComponent(KpMenuItemComponent);
+    fix.detectChanges();
+    const item = fix.nativeElement as HTMLElement;
+    const click = vi.fn();
+    item.addEventListener('click', click);
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(click).toHaveBeenCalledTimes(2);
+    fix.componentRef.setInput('disabled', true);
+    fix.detectChanges();
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(click).toHaveBeenCalledTimes(2);
+  });
+});

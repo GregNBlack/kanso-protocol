@@ -16,7 +16,7 @@ import {
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { DOCUMENT } from '@angular/common';
 
-import { KpSize, KpState, findPortalTarget } from '@kanso-protocol/ui';
+import { KpSize, KpState, findPortalTarget, computeOverlayPosition } from '@kanso-protocol/ui';
 import { KpIconComponent } from '@kanso-protocol/ui/icon';
 
 export interface KpSelectOption {
@@ -578,7 +578,7 @@ export class KpSelectComponent implements ControlValueAccessor, AfterViewChecked
       window.removeEventListener('resize', this.reposition);
     }
     const dd = this.dropdownEl?.nativeElement;
-    if (dd && dd.parentElement === this.doc?.body) dd.remove();
+    dd?.remove();
   }
 
   private readonly reposition = () => this.positionDropdown();
@@ -586,11 +586,22 @@ export class KpSelectComponent implements ControlValueAccessor, AfterViewChecked
   private positionDropdown(): void {
     const dd = this.dropdownEl?.nativeElement;
     const trigger = this.host.nativeElement.querySelector('.kp-select__trigger') as HTMLElement | null;
-    if (!dd || !trigger) return;
+    if (!dd || !trigger || typeof window === 'undefined') return;
     const rect = trigger.getBoundingClientRect();
-    dd.style.top = `${rect.bottom + 4}px`;
-    dd.style.left = `${rect.left}px`;
-    dd.style.width = `${rect.width}px`;
+    const margin = 8;
+    const width = Math.min(rect.width, Math.max(0, window.innerWidth - margin * 2));
+    dd.style.width = `${width}px`;
+    const space = Math.max(rect.top - margin, window.innerHeight - rect.bottom - margin);
+    dd.style.maxHeight = `${Math.max(0, Math.min(280, space - 4))}px`;
+    const overlay = dd.getBoundingClientRect();
+    const { x, y } = computeOverlayPosition({
+      trigger: rect,
+      overlay: { width: overlay.width, height: overlay.height },
+      side: 'bottom', gap: 4,
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+    });
+    dd.style.top = `${y}px`;
+    dd.style.left = `${x}px`;
   }
 
   get isDisabled(): boolean {
