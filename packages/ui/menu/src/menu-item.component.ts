@@ -255,13 +255,6 @@ export class KpMenuItemComponent {
     if (!this.disabled && !event.repeat) this.element.nativeElement.click();
   }
 
-  @HostListener('click', ['$event'])
-  onClick(event: MouseEvent): void {
-    if (!this.disabled) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  }
-
   @Input() size: KpMenuItemSize = 'md';
   @Input() label = '';
   @Input() description = '';
