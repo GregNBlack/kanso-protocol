@@ -1,6 +1,9 @@
 import {
   Component,
   Input,
+  HostListener,
+  ElementRef,
+  inject,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { KpState } from '@kanso-protocol/ui';
@@ -243,6 +246,22 @@ export type KpMenuItemSize = 'sm' | 'md' | 'lg';
   `]
 })
 export class KpMenuItemComponent {
+  private readonly element = inject(ElementRef<HTMLElement>);
+
+  @HostListener('keydown', ['$event'])
+  onKeydown(event: KeyboardEvent): void {
+    if (event.target !== this.element.nativeElement || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    if (!this.disabled && !event.repeat) this.element.nativeElement.click();
+  }
+
+  @HostListener('click', ['$event'])
+  onClick(event: MouseEvent): void {
+    if (!this.disabled) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
   @Input() size: KpMenuItemSize = 'md';
   @Input() label = '';
   @Input() description = '';

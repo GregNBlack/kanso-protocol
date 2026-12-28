@@ -221,3 +221,16 @@ describe('KpPageHeaderComponent — projected custom title slot', () => {
     expect(root.textContent).not.toContain('Fallback title');
   });
 });
+
+describe('PageHeader initial static size', () => {
+  @Component({ standalone: true, imports: [KpPageHeaderComponent], template: '<kp-page-header size="sm" title="System information" />' })
+  class StaticSizeHost {}
+  it('applies sm on the first render without an interaction', () => {
+    TestBed.configureTestingModule({ imports: [StaticSizeHost] });
+    const fix = TestBed.createComponent(StaticSizeHost);
+    fix.detectChanges();
+    const header = fix.nativeElement.querySelector('kp-page-header') as HTMLElement;
+    expect(header.classList.contains('kp-page-header--sm')).toBe(true);
+    expect(header.classList.contains('kp-page-header--md')).toBe(false);
+  });
+});

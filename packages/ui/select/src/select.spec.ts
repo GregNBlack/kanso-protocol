@@ -33,6 +33,20 @@ describe('KpSelectComponent', () => {
   // Dropdown is portaled to <body>.
   const opts = () => Array.from(document.querySelectorAll<HTMLElement>('.kp-select__option'));
 
+  it('flips the dropdown above a trigger near the viewport bottom', () => {
+    const { fix, cmp, host } = setup();
+    const rect = { x: 20, y: window.innerHeight - 40, top: window.innerHeight - 40,
+      bottom: window.innerHeight - 8, left: 20, right: 220, width: 200, height: 32, toJSON: () => ({}) };
+    vi.spyOn(trigger(host), 'getBoundingClientRect').mockReturnValue(rect);
+    cmp.toggle();
+    fix.detectChanges();
+    const dropdown = document.querySelector('.kp-select__dropdown') as HTMLElement;
+    vi.spyOn(dropdown, 'getBoundingClientRect').mockReturnValue({ ...rect, width: 200, height: 150 });
+    cmp.ngAfterViewChecked();
+    expect(parseFloat(dropdown.style.top)).toBeLessThan(rect.top);
+    expect(parseFloat(dropdown.style.top) + 150).toBeLessThanOrEqual(window.innerHeight);
+  });
+
   it('renders the trigger with placeholder when no value is set', () => {
     const { host } = setup();
     expect(trigger(host).textContent).toContain('Pick a fruit');

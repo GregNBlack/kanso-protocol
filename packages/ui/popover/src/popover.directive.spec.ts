@@ -65,6 +65,31 @@ describe('KpPopoverDirective', () => {
     document.querySelectorAll('.kp-test-panel').forEach((n) => n.closest('div[id^="kp-popover-"]')?.remove());
   });
 
+  it('keeps a hover panel open while the pointer moves into the panel', async () => {
+    const { fix, trigger } = setup();
+    fix.componentInstance.trigger.set('hover');
+    fix.detectChanges();
+    trigger.dispatchEvent(new MouseEvent('mouseenter'));
+    trigger.dispatchEvent(new MouseEvent('mouseleave'));
+    panel()!.parentElement!.dispatchEvent(new MouseEvent('mouseenter'));
+    await wait(160);
+    expect(panel()).not.toBeNull();
+    panel()!.parentElement!.dispatchEvent(new MouseEvent('mouseleave'));
+    await wait(160);
+    expect(panel()).toBeNull();
+  });
+
+  it('opens a hover panel on keyboard focus and closes after focus leaves', async () => {
+    const { fix, trigger } = setup();
+    fix.componentInstance.trigger.set('hover');
+    fix.detectChanges();
+    trigger.dispatchEvent(new FocusEvent('focusin'));
+    expect(panel()).not.toBeNull();
+    trigger.dispatchEvent(new FocusEvent('focusout', { relatedTarget: document.body }));
+    await wait(160);
+    expect(panel()).toBeNull();
+  });
+
   it('does not render the panel until triggered', () => {
     setup();
     expect(panel()).toBeNull();

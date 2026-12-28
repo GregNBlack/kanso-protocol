@@ -96,9 +96,11 @@ export class KpPopoverDirective implements OnDestroy {
   private viewRef: EmbeddedViewRef<unknown> | null = null;
   private panel: HTMLElement | null = null;
   private portalTarget: HTMLElement | null = null;
+  private restoringFocus = false;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly panelId = `kp-popover-${++POPOVER_ID_SEQ}`;
   private rafId: number | null = null;
+  private outsideListenerFrame: number | null = null;
   private anchorObserver: IntersectionObserver | null = null;
 
   /**
@@ -152,12 +154,39 @@ export class KpPopoverDirective implements OnDestroy {
   @HostListener('mouseleave')
   onMouseLeave(): void {
     if (this.kpPopoverTrigger !== 'hover') return;
-    this.hideTimer = setTimeout(() => this.ngZone.run(() => this.close()), HOVER_HIDE_DELAY);
+    this.clearHideTimer();
+    this.hideTimer = setTimeout(() => {
+      const active = this.doc.activeElement;
+      if (active && (this.panel?.contains(active) || this.host.nativeElement.contains(active))) return;
+      this.ngZone.run(() => this.close());
+    }, HOVER_HIDE_DELAY);
+  }
+
+  @HostListener('focusin')
+  onFocusIn(): void {
+    if (this.kpPopoverTrigger !== 'hover' || this.restoringFocus) return;
+    this.clearHideTimer();
+    this.open();
+  }
+
+  @HostListener('focusout', ['$event'])
+  onFocusOut(event: FocusEvent): void {
+    if (this.kpPopoverTrigger !== 'hover') return;
+    const next = event.relatedTarget as Node | null;
+    if (next && (this.panel?.contains(next) || this.host.nativeElement.contains(next))) return;
+    this.onMouseLeave();
   }
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
-    if (this.isOpen) this.close();
+    if (!this.isOpen) return;
+    const restoreFocus = this.panel?.contains(this.doc.activeElement);
+    this.close();
+    if (restoreFocus) {
+      this.restoringFocus = true;
+      try { this.host.nativeElement.focus(); }
+      finally { this.restoringFocus = false; }
+    }
   }
 
   ngOnDestroy(): void {
@@ -187,6 +216,10 @@ export class KpPopoverDirective implements OnDestroy {
     this.portalTarget = findPortalTarget(this.host.nativeElement, this.doc);
     this.portalTarget.appendChild(panel);
     this.panel = panel;
+    panel.addEventListener('mouseenter', this.onPanelEnter);
+    panel.addEventListener('mouseleave', this.onPanelLeave);
+    panel.addEventListener('focusin', this.onPanelEnter);
+    panel.addEventListener('focusout', this.onPanelFocusOut);
 
     // Critical: synchronously run change-detection on the embedded view so
     // its host bindings ([class]="hostClasses" → variant/size classes that
@@ -209,7 +242,9 @@ export class KpPopoverDirective implements OnDestroy {
     this.ngZone.runOutsideAngular(() => {
       // Defer the listener by a frame so the opening click itself doesn't
       // immediately register as an outside-click and close the panel.
-      requestAnimationFrame(() => {
+      this.outsideListenerFrame = requestAnimationFrame(() => {
+        this.outsideListenerFrame = null;
+        if (!this.isOpen) return;
         this.doc.addEventListener('pointerdown', this.onDocumentPointerDown, true);
       });
       // Track the trigger while open (scroll/resize). Capture-phase catches
@@ -235,7 +270,12 @@ export class KpPopoverDirective implements OnDestroy {
   }
 
   close(): void {
+    this.clearHideTimer();
     if (!this.isOpen) return;
+    if (this.outsideListenerFrame != null) {
+      cancelAnimationFrame(this.outsideListenerFrame);
+      this.outsideListenerFrame = null;
+    }
 
     this.doc.removeEventListener('pointerdown', this.onDocumentPointerDown, true);
     if (typeof window !== 'undefined') {
@@ -248,6 +288,10 @@ export class KpPopoverDirective implements OnDestroy {
     this.host.nativeElement.removeAttribute('aria-expanded');
     this.host.nativeElement.removeAttribute('aria-controls');
 
+    this.panel?.removeEventListener('mouseenter', this.onPanelEnter);
+    this.panel?.removeEventListener('mouseleave', this.onPanelLeave);
+    this.panel?.removeEventListener('focusin', this.onPanelEnter);
+    this.panel?.removeEventListener('focusout', this.onPanelFocusOut);
     if (this.panel?.parentNode) this.panel.parentNode.removeChild(this.panel);
     try {
       if (this.viewRef) {
@@ -263,6 +307,13 @@ export class KpPopoverDirective implements OnDestroy {
   }
 
   /* ───────────────────── internals ───────────────────── */
+
+  private readonly onPanelEnter = (): void => this.clearHideTimer();
+  private readonly onPanelLeave = (): void => {
+    if (this.panel?.contains(this.doc.activeElement)) return;
+    this.onMouseLeave();
+  };
+  private readonly onPanelFocusOut = (event: FocusEvent): void => this.onFocusOut(event);
 
   private onDocumentPointerDown = (event: PointerEvent): void => {
     const target = event.target as Node;
