@@ -9,6 +9,7 @@ import {
   ElementRef,
   HostListener,
   OnDestroy,
+  OnChanges,
   ViewChild,
   forwardRef,
   inject,
@@ -18,6 +19,8 @@ import { DOCUMENT } from '@angular/common';
 
 import { KpSize, KpState, findPortalTarget, computeOverlayPosition } from '@kanso-protocol/ui';
 import { KpIconComponent } from '@kanso-protocol/ui/icon';
+
+let selectId = 0;
 
 export interface KpSelectOption {
   value: string;
@@ -75,9 +78,16 @@ export interface KpSelectOption {
       #trigger
       type="button"
       class="kp-select__trigger"
+      role="combobox"
+      [id]="listboxId + '-trigger'"
+      [attr.aria-label]="label || placeholder || 'Select an option'"
+      [attr.aria-controls]="isOpen ? listboxId : null"
+      [attr.aria-activedescendant]="activeOptionId"
       [attr.aria-haspopup]="'listbox'"
       [attr.aria-expanded]="isOpen"
       [disabled]="isDisabled"
+      (keydown)="onTriggerKeydown($event)"
+      (blur)="onTouched()"
       (click)="toggle()">
 
       <span class="kp-select__field-wrap">
@@ -115,11 +125,13 @@ export interface KpSelectOption {
     </button>
 
     @if (isOpen && !isDisabled) {
-      <div #dropdown class="kp-select__dropdown" role="listbox" [attr.aria-multiselectable]="multiple || null">
+      <div #dropdown class="kp-select__dropdown" [id]="listboxId" role="listbox" [attr.aria-labelledby]="listboxId + '-trigger'" [attr.aria-multiselectable]="multiple || null">
         @for (opt of options; track opt.value) {
           <div
             class="kp-select__option"
             role="option"
+            [id]="listboxId + '-option-' + $index"
+            [class.kp-select__option--active]="keyboardNavigation && $index === activeIndex"
             [class.kp-select__option--selected]="isSelected(opt)"
             [class.kp-select__option--disabled]="opt.disabled"
             [class.kp-select__option--rich]="opt.description"
@@ -385,6 +397,10 @@ export interface KpSelectOption {
     .kp-select__option:hover:not(.kp-select__option--disabled) {
       background: var(--kp-color-surface-subtle);
     }
+    .kp-select__option--active {
+      outline: var(--kp-focus-ring-width) solid var(--kp-color-focus-ring);
+      outline-offset: calc(-1 * var(--kp-focus-ring-width));
+    }
     .kp-select__option--selected {
       background: var(--kp-color-primary-subtle-bg-rest);
       color: var(--kp-color-accent-primary-fg);
@@ -507,6 +523,7 @@ export interface KpSelectOption {
         background: Highlight;
         color: HighlightText;
       }
+      .kp-select__option--active { outline-color: Highlight; }
       /* Keep the multi-select checkbox and its tick visible on Highlight. */
       .kp-select__option--selected .kp-select__check {
         border-color: HighlightText;
@@ -527,7 +544,7 @@ export interface KpSelectOption {
     }
   `]
 })
-export class KpSelectComponent implements ControlValueAccessor, AfterViewChecked, OnDestroy {
+export class KpSelectComponent implements ControlValueAccessor, AfterViewChecked, OnDestroy, OnChanges {
   @Input() size: KpSize = 'md';
   @Input() placeholder = '';
   @Input() label = '';
@@ -545,6 +562,73 @@ export class KpSelectComponent implements ControlValueAccessor, AfterViewChecked
   @Output() openChange = new EventEmitter<boolean>();
 
   isOpen = false;
+  keyboardNavigation = false;
+  readonly listboxId = `kp-select-listbox-${++selectId}`;
+  private activeValue: string | null = null;
+  private lastScrolledIndex = -1;
+
+  get activeIndex(): number {
+    if (!this.isOpen) return -1;
+    const index = this.options.findIndex(option => !option.disabled && option.value === this.activeValue);
+    return index >= 0 ? index : this.options.findIndex(option => !option.disabled);
+  }
+
+  get activeOptionId(): string | null {
+    return this.activeIndex < 0 ? null : `${this.listboxId}-option-${this.activeIndex}`;
+  }
+
+  ngOnChanges(): void {
+    if (this.isOpen && this.isDisabled) this.setOpen(false);
+  }
+
+  onTriggerKeydown(event: KeyboardEvent): void {
+    if (this.isDisabled || event.defaultPrevented) return;
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowUp':
+      case 'Home':
+      case 'End':
+        event.preventDefault();
+        this.keyboardNavigation = true;
+        this.moveActiveOption(event.key);
+        break;
+      case 'Enter':
+      case ' ':
+        event.preventDefault();
+        if (event.repeat) return;
+        this.keyboardNavigation = true;
+        if (!this.isOpen) {
+          this.setOpen(true);
+        } else {
+          const option = this.options[this.activeIndex];
+          if (option) this.pick(option, event);
+        }
+        break;
+      case 'Escape':
+        if (!this.isOpen) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.setOpen(false);
+        break;
+      case 'Tab':
+        this.setOpen(false);
+        break;
+    }
+  }
+
+  private moveActiveOption(key: string): void {
+    const enabled = this.options.filter(option => !option.disabled);
+    const wasOpen = this.isOpen;
+    this.setOpen(true);
+    if (!enabled.length) return;
+    const current = enabled.findIndex(option => option.value === this.options[this.activeIndex]?.value);
+    let next = current;
+    if (key === 'Home') next = 0;
+    else if (key === 'End') next = enabled.length - 1;
+    else if (wasOpen) next = Math.max(0, Math.min(enabled.length - 1, current + (key === 'ArrowDown' ? 1 : -1)));
+    else if (key === 'ArrowUp' && !enabled.some(option => this.isSelected(option))) next = enabled.length - 1;
+    this.activeValue = enabled[next].value;
+  }
   private cvaDisabled = false;
   private singleValue: string | null = null;
   private multiValue: string[] = [];
@@ -569,6 +653,11 @@ export class KpSelectComponent implements ControlValueAccessor, AfterViewChecked
       if (dd.parentElement !== target) target.appendChild(dd);
     }
     this.positionDropdown();
+    if (this.activeIndex !== this.lastScrolledIndex) {
+      const active = this.activeOptionId ? this.doc.getElementById(this.activeOptionId) : null;
+      active?.scrollIntoView?.({ block: 'nearest' });
+      this.lastScrolledIndex = this.activeIndex;
+    }
   }
 
   ngOnDestroy(): void {
@@ -682,13 +771,17 @@ export class KpSelectComponent implements ControlValueAccessor, AfterViewChecked
 
   toggle(): void {
     if (this.isDisabled) return;
+    this.keyboardNavigation = false;
     this.setOpen(!this.isOpen);
   }
 
   private setOpen(open: boolean): void {
     if (this.isOpen === open) return;
     this.isOpen = open;
+    this.lastScrolledIndex = -1;
     if (open) {
+      this.activeValue = this.options.find(option => !option.disabled && this.isSelected(option))?.value
+        ?? this.options.find(option => !option.disabled)?.value ?? null;
       window.addEventListener('scroll', this.reposition, true);
       window.addEventListener('resize', this.reposition);
     } else {
@@ -701,7 +794,8 @@ export class KpSelectComponent implements ControlValueAccessor, AfterViewChecked
 
   pick(opt: KpSelectOption, event: Event): void {
     event.stopPropagation();
-    if (opt.disabled) return;
+    if (opt.disabled || this.isDisabled) return;
+    this.activeValue = opt.value;
     if (this.multiple) {
       const i = this.multiValue.indexOf(opt.value);
       this.multiValue = i >= 0
@@ -778,5 +872,7 @@ export class KpSelectComponent implements ControlValueAccessor, AfterViewChecked
 
   setDisabledState(isDisabled: boolean): void {
     this.cvaDisabled = isDisabled;
+    if (isDisabled) this.setOpen(false);
+    this.cdr.markForCheck();
   }
 }

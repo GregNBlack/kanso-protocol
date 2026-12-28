@@ -33,6 +33,150 @@ describe('KpSelectComponent', () => {
   // Dropdown is portaled to <body>.
   const opts = () => Array.from(document.querySelectorAll<HTMLElement>('.kp-select__option'));
 
+  function key(host: HTMLElement, value: string): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true });
+    trigger(host).dispatchEvent(event);
+    return event;
+  }
+
+  it('opens with ArrowDown and moves past disabled options without changing the value', () => {
+    const { host, fix, cmp } = setup({ options: [OPTIONS[0], OPTIONS[2], OPTIONS[1]] });
+    const changed = vi.fn();
+    cmp.registerOnChange(changed);
+    expect(key(host, 'ArrowDown').defaultPrevented).toBe(true);
+    fix.detectChanges();
+    expect(cmp.activeIndex).toBe(0);
+    key(host, 'ArrowDown');
+    fix.detectChanges();
+    expect(cmp.activeIndex).toBe(2);
+    expect(changed).not.toHaveBeenCalled();
+    expect(opts()[2].classList.contains('kp-select__option--active')).toBe(true);
+    expect(trigger(host).getAttribute('aria-activedescendant')).toBe(opts()[2].id);
+  });
+
+  it('opens upwards at the last enabled option and clamps movement at the ends', () => {
+    const { host, cmp } = setup();
+    key(host, 'ArrowUp');
+    expect(cmp.activeIndex).toBe(1);
+    key(host, 'ArrowDown');
+    expect(cmp.activeIndex).toBe(1);
+    key(host, 'ArrowUp');
+    key(host, 'ArrowUp');
+    expect(cmp.activeIndex).toBe(0);
+  });
+
+  it('starts on the selected enabled option and supports Home and End', () => {
+    const { host, fix, cmp } = setup();
+    cmp.writeValue('banana');
+    key(host, 'ArrowDown');
+    fix.detectChanges();
+    expect(cmp.activeIndex).toBe(1);
+    key(host, 'Home');
+    expect(cmp.activeIndex).toBe(0);
+    key(host, 'End');
+    expect(cmp.activeIndex).toBe(1);
+  });
+
+  it.each(['Enter', ' '])('commits exactly once with %s and closes a single select', value => {
+    const { host, fix, cmp } = setup();
+    const changed = vi.fn();
+    const touched = vi.fn();
+    cmp.registerOnChange(changed);
+    cmp.registerOnTouched(touched);
+    key(host, 'ArrowDown');
+    key(host, 'ArrowDown');
+    const commit = key(host, value);
+    fix.detectChanges();
+    expect(commit.defaultPrevented).toBe(true);
+    expect(changed).toHaveBeenCalledExactlyOnceWith('banana');
+    expect(touched).toHaveBeenCalledOnce();
+    expect(cmp.isOpen).toBe(false);
+    expect(trigger(host).getAttribute('aria-activedescendant')).toBeNull();
+    expect(trigger(host).getAttribute('aria-controls')).toBeNull();
+  });
+
+  it('toggles a multiple value while keeping the panel open', () => {
+    const { host, fix, cmp } = setup({ multiple: true });
+    const changed = vi.fn();
+    cmp.registerOnChange(changed);
+    key(host, 'Enter');
+    key(host, ' ');
+    fix.detectChanges();
+    expect(changed).toHaveBeenLastCalledWith(['apple']);
+    expect(cmp.isOpen).toBe(true);
+    key(host, ' ');
+    expect(changed).toHaveBeenLastCalledWith([]);
+    key(host, 'ArrowDown');
+    key(host, 'Enter');
+    expect(changed).toHaveBeenLastCalledWith(['banana']);
+  });
+
+  it('closes on Escape without committing or propagating to a parent dialog', () => {
+    const { host, fix, cmp } = setup();
+    const changed = vi.fn();
+    cmp.registerOnChange(changed);
+    key(host, 'ArrowDown');
+    const escape = key(host, 'Escape');
+    fix.detectChanges();
+    expect(escape.defaultPrevented).toBe(true);
+    expect(cmp.isOpen).toBe(false);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('closes on Tab without preventing native focus movement', () => {
+    const { host, cmp } = setup();
+    key(host, 'ArrowDown');
+    expect(key(host, 'Tab').defaultPrevented).toBe(false);
+    expect(cmp.isOpen).toBe(false);
+  });
+
+  it.each([{ options: [] }, { options: [OPTIONS[2]] }])('does not commit when no enabled options exist', ({ options }) => {
+    const { host, fix, cmp } = setup({ options });
+    const changed = vi.fn();
+    cmp.registerOnChange(changed);
+    key(host, 'ArrowDown');
+    key(host, 'Enter');
+    fix.detectChanges();
+    expect(cmp.activeOptionId).toBeNull();
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('uses the current option list if options change while the panel is open', () => {
+    const { host, fix, cmp } = setup();
+    const changed = vi.fn();
+    cmp.registerOnChange(changed);
+    key(host, 'ArrowDown');
+    fix.componentRef.setInput('options', [{ value: '', label: 'Any' }, OPTIONS[2]]);
+    fix.detectChanges();
+    key(host, 'Enter');
+    expect(changed).toHaveBeenCalledExactlyOnceWith('');
+  });
+
+  it('ignores keyboard input when disabled and closes when CVA disables an open select', () => {
+    const { host, fix, cmp } = setup({ disabled: true });
+    key(host, 'ArrowDown');
+    expect(cmp.isOpen).toBe(false);
+    fix.componentRef.setInput('disabled', false);
+    fix.detectChanges();
+    key(host, 'ArrowDown');
+    cmp.setDisabledState(true);
+    fix.detectChanges();
+    expect(cmp.isOpen).toBe(false);
+  });
+
+  it('links each trigger to a unique portaled listbox', () => {
+    const { host, fix, cmp } = setup();
+    const other = TestBed.createComponent(KpSelectComponent);
+    other.componentRef.setInput('options', OPTIONS);
+    other.detectChanges();
+    key(host, 'ArrowDown');
+    fix.detectChanges();
+    key(other.nativeElement, 'ArrowDown');
+    other.detectChanges();
+    expect(cmp.listboxId).not.toBe(other.componentInstance.listboxId);
+    expect(document.getElementById(trigger(host).getAttribute('aria-controls')!)).not.toBeNull();
+  });
+
   it('flips the dropdown above a trigger near the viewport bottom', () => {
     const { fix, cmp, host } = setup();
     const rect = { x: 20, y: window.innerHeight - 40, top: window.innerHeight - 40,

@@ -101,18 +101,20 @@ Floating Label is a boolean available on lg and xl only.
 
 ## Accessibility
 
-- **Role**: trigger is `<button>` with `aria-haspopup="listbox"`, `aria-expanded={open}`; panel is `role="listbox"` with `aria-multiselectable="true"` in multi mode; each option is `role="option"` with `aria-selected`
+- **Role** — the trigger is a select-only `combobox` with `aria-haspopup="listbox"` and `aria-expanded`. Its controlled listbox has a unique ID and uses `aria-multiselectable="true"` in multi mode. Each option has `role="option"` and `aria-selected`.
 - **Keyboard**:
-  - `Space` / `Enter` on trigger → toggle open
-  - `Escape` → close panel
-  - `Tab` → move focus out (closes on blur)
-  - Click outside → close panel
-- **Focus**: visible border-color change (no outline ring), same pattern as Input
+  - `ArrowDown` / `ArrowUp` open the list and move the active option, skipping disabled options. Movement stops at the first or last enabled option.
+  - `Home` / `End` activate the first or last enabled option.
+  - `Enter` / `Space` open a closed list or select the active option. Multiple selection toggles the active value and keeps the list open.
+  - `Escape` closes without changing the value.
+  - `Tab` closes and moves focus to the next control.
+  - Clicking outside closes the panel.
+- **Focus** stays on the trigger. `aria-activedescendant` identifies the active option in the portaled listbox. Keyboard navigation has a visible active-option outline and scrolls that option into view.
 - **ARIA**:
   - `aria-invalid="true"` when `forceState === 'error'`
   - `aria-disabled="true"` when disabled
   - Labeled via surrounding FormField or `aria-label` for standalone use
-- **Screen reader**: announces role "button collapsed/expanded", then on open announces "listbox, N options", each option read with selected state
+- **Screen reader** — the combobox exposes its expanded state, controlled listbox, and active option. Selection state changes when the user confirms an option.
 
 ## Do / Don't
 
