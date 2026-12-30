@@ -1,5 +1,11 @@
 # @kanso-protocol/ui
 
+## 5.21.3
+
+### Patch Changes
+
+- Keep hover popovers open across the trigger/panel gap with an invisible hit area that follows placement flips and repositioning. Close after pointer leave when focus came from a mouse click, while retaining keyboard-visible focus and pointer presence during focus changes.
+
 ## 5.21.2
 
 ### Patch Changes

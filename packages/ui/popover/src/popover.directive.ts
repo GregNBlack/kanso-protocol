@@ -96,6 +96,9 @@ export class KpPopoverDirective implements OnDestroy {
   private viewRef: EmbeddedViewRef<unknown> | null = null;
   private panel: HTMLElement | null = null;
   private portalTarget: HTMLElement | null = null;
+  private hoverBridge: HTMLElement | null = null;
+  private pointerOnTrigger = false;
+  private pointerOnPanel = false;
   private restoringFocus = false;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly panelId = `kp-popover-${++POPOVER_ID_SEQ}`;
@@ -147,6 +150,7 @@ export class KpPopoverDirective implements OnDestroy {
   @HostListener('mouseenter')
   onMouseEnter(): void {
     if (this.kpPopoverTrigger !== 'hover') return;
+    this.pointerOnTrigger = true;
     this.clearHideTimer();
     this.open();
   }
@@ -154,12 +158,8 @@ export class KpPopoverDirective implements OnDestroy {
   @HostListener('mouseleave')
   onMouseLeave(): void {
     if (this.kpPopoverTrigger !== 'hover') return;
-    this.clearHideTimer();
-    this.hideTimer = setTimeout(() => {
-      const active = this.doc.activeElement;
-      if (active && (this.panel?.contains(active) || this.host.nativeElement.contains(active))) return;
-      this.ngZone.run(() => this.close());
-    }, HOVER_HIDE_DELAY);
+    this.pointerOnTrigger = false;
+    this.scheduleHide();
   }
 
   @HostListener('focusin')
@@ -174,7 +174,7 @@ export class KpPopoverDirective implements OnDestroy {
     if (this.kpPopoverTrigger !== 'hover') return;
     const next = event.relatedTarget as Node | null;
     if (next && (this.panel?.contains(next) || this.host.nativeElement.contains(next))) return;
-    this.onMouseLeave();
+    this.scheduleHide();
   }
 
   @HostListener('document:keydown.escape')
@@ -218,7 +218,7 @@ export class KpPopoverDirective implements OnDestroy {
     this.panel = panel;
     panel.addEventListener('mouseenter', this.onPanelEnter);
     panel.addEventListener('mouseleave', this.onPanelLeave);
-    panel.addEventListener('focusin', this.onPanelEnter);
+    panel.addEventListener('focusin', this.onPanelFocusIn);
     panel.addEventListener('focusout', this.onPanelFocusOut);
 
     // Critical: synchronously run change-detection on the embedded view so
@@ -230,6 +230,14 @@ export class KpPopoverDirective implements OnDestroy {
     // over the border-color transition — the reported "dark border flash".
     // It also fixes stale dimension reads, exactly like the tooltip does.
     this.viewRef.detectChanges();
+
+    if (this.kpPopoverTrigger === 'hover') {
+      this.hoverBridge = this.doc.createElement('span');
+      this.hoverBridge.dataset['kpPopoverBridge'] = '';
+      this.hoverBridge.setAttribute('aria-hidden', 'true');
+      Object.assign(this.hoverBridge.style, { position: 'absolute', pointerEvents: 'auto' });
+      panel.appendChild(this.hoverBridge);
+    }
 
     // Measure after the embedded view has rendered its content.
     this.positionPanel(panel);
@@ -290,7 +298,7 @@ export class KpPopoverDirective implements OnDestroy {
 
     this.panel?.removeEventListener('mouseenter', this.onPanelEnter);
     this.panel?.removeEventListener('mouseleave', this.onPanelLeave);
-    this.panel?.removeEventListener('focusin', this.onPanelEnter);
+    this.panel?.removeEventListener('focusin', this.onPanelFocusIn);
     this.panel?.removeEventListener('focusout', this.onPanelFocusOut);
     if (this.panel?.parentNode) this.panel.parentNode.removeChild(this.panel);
     try {
@@ -301,6 +309,9 @@ export class KpPopoverDirective implements OnDestroy {
     } catch { /* already destroyed */ }
 
     this.panel = null;
+    this.hoverBridge = null;
+    this.pointerOnTrigger = false;
+    this.pointerOnPanel = false;
     this.viewRef = null;
     this.portalTarget = null;
     this.kpPopoverClosed.emit();
@@ -308,11 +319,31 @@ export class KpPopoverDirective implements OnDestroy {
 
   /* ───────────────────── internals ───────────────────── */
 
-  private readonly onPanelEnter = (): void => this.clearHideTimer();
-  private readonly onPanelLeave = (): void => {
-    if (this.panel?.contains(this.doc.activeElement)) return;
-    this.onMouseLeave();
+  private readonly onPanelEnter = (): void => {
+    this.pointerOnPanel = true;
+    this.clearHideTimer();
   };
+  private readonly onPanelLeave = (): void => {
+    this.pointerOnPanel = false;
+    this.scheduleHide();
+  };
+  private readonly onPanelFocusIn = (): void => this.clearHideTimer();
+
+  private scheduleHide(): void {
+    if (this.kpPopoverTrigger !== 'hover') return;
+    this.clearHideTimer();
+    this.hideTimer = setTimeout(() => {
+      this.hideTimer = null;
+      const active = this.doc.activeElement;
+      // Mouse clicks also focus buttons/menu items. Only keyboard-visible
+      // focus should keep a hover panel open after the pointer has left.
+      const keyboardFocus = active instanceof HTMLElement && active.matches(':focus-visible') &&
+        (this.panel?.contains(active) || this.host.nativeElement.contains(active));
+      if (this.pointerOnTrigger || this.pointerOnPanel || keyboardFocus) return;
+      this.ngZone.run(() => this.close());
+    }, HOVER_HIDE_DELAY);
+  }
+
   private readonly onPanelFocusOut = (event: FocusEvent): void => this.onFocusOut(event);
 
   private onDocumentPointerDown = (event: PointerEvent): void => {
@@ -346,6 +377,26 @@ export class KpPopoverDirective implements OnDestroy {
     // or viewport clamp. The popover chrome reads --kp-popover-arrow-offset.
     panel.dataset['kpPopoverSide'] = side;
     panel.style.setProperty('--kp-popover-arrow-offset', `${arrowOffset}px`);
+    this.positionHoverBridge(side, t, { x, y, width: p.width, height: p.height });
+  }
+
+  private positionHoverBridge(side: KpOverlaySide, trigger: DOMRect,
+    panel: { x: number; y: number; width: number; height: number }): void {
+    if (!this.hoverBridge) return;
+    // An invisible hit area fills only the anchor/panel gap. It does not
+    // affect panel measurement and follows flips, clamping and scrolling.
+    const horizontal = side === 'top' || side === 'bottom';
+    const start = horizontal ? Math.min(trigger.left, panel.x) : Math.min(trigger.top, panel.y);
+    const end = horizontal ? Math.max(trigger.right, panel.x + panel.width) : Math.max(trigger.bottom, panel.y + panel.height);
+    const gap = Math.max(0, side === 'bottom' ? panel.y - trigger.bottom :
+      side === 'top' ? trigger.top - panel.y - panel.height :
+      side === 'right' ? panel.x - trigger.right : trigger.left - panel.x - panel.width) + 1;
+    Object.assign(this.hoverBridge.style, {
+      left: `${horizontal ? start - panel.x : side === 'right' ? -gap : panel.width}px`,
+      top: `${!horizontal ? start - panel.y : side === 'bottom' ? -gap : panel.height}px`,
+      width: `${horizontal ? end - start : gap}px`,
+      height: `${horizontal ? gap : end - start}px`,
+    });
   }
 
   private clearHideTimer(): void {

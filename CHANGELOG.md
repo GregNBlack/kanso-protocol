@@ -12,6 +12,13 @@ See [`CONTRIBUTING.md` → Versioning policy](CONTRIBUTING.md#versioning-policy)
 
 ---
 
+## 2026-12-30 — fix: hover popover gap and mouse focus
+
+- Bridge the trigger/panel gap so a slow pointer transition does not dismiss a hover popover.
+- Keep keyboard-visible focus accessible without pinning a hover menu open after mouse clicks.
+- Track pointer and focus independently, including panel focus changes and placement flips.
+
+
 ## 2026-07-07 — feat: roadmap tiers — density, N-theme, React wrappers, granular elements
 
 A large maintainability + reach release. Structural token/theme work, three new consumer surfaces (density, variable-height virtualization, a charts token bridge), a typed React package, tree-shakeable custom elements with native-form participation, and the remaining roadmap "Later" items. Every change is additive — no component API changed; new behavior is opt-in.

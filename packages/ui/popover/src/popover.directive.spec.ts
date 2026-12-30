@@ -90,6 +90,120 @@ describe('KpPopoverDirective', () => {
     expect(panel()).toBeNull();
   });
 
+  it('closes after leaving a mouse-focused trigger', async () => {
+    const { fix, trigger } = setup();
+    fix.componentInstance.trigger.set('hover');
+    fix.detectChanges();
+    trigger.dispatchEvent(new MouseEvent('mouseenter'));
+    trigger.focus();
+    vi.spyOn(trigger, 'matches').mockReturnValue(false);
+    trigger.dispatchEvent(new MouseEvent('mouseleave'));
+    await wait(160);
+    expect(panel()).toBeNull();
+  });
+
+  it('closes after leaving a mouse-focused item inside the panel', async () => {
+    const { fix, trigger } = setup();
+    fix.componentInstance.trigger.set('hover');
+    fix.detectChanges();
+    trigger.dispatchEvent(new MouseEvent('mouseenter'));
+    const wrapper = panel()!.parentElement!;
+    const item = document.createElement('button');
+    panel()!.appendChild(item);
+    trigger.dispatchEvent(new MouseEvent('mouseleave'));
+    wrapper.dispatchEvent(new MouseEvent('mouseenter'));
+    item.focus();
+    vi.spyOn(item, 'matches').mockReturnValue(false);
+    wrapper.dispatchEvent(new MouseEvent('mouseleave'));
+    await wait(160);
+    expect(panel()).toBeNull();
+  });
+
+  it('retains keyboard focus even when the pointer leaves', async () => {
+    const { fix, trigger } = setup();
+    fix.componentInstance.trigger.set('hover');
+    fix.detectChanges();
+    trigger.focus();
+    vi.spyOn(trigger, 'matches').mockReturnValue(true);
+    trigger.dispatchEvent(new MouseEvent('mouseleave'));
+    await wait(160);
+    expect(panel()).not.toBeNull();
+    trigger.blur();
+    await wait(160);
+    expect(panel()).toBeNull();
+  });
+
+  it('does not treat panel focus as pointer presence', async () => {
+    const { fix, trigger } = setup();
+    fix.componentInstance.trigger.set('hover');
+    fix.detectChanges();
+    trigger.focus();
+    const item = document.createElement('button');
+    panel()!.appendChild(item);
+    item.focus();
+    item.blur();
+    await wait(160);
+    expect(panel()).toBeNull();
+  });
+
+  it('keeps the panel open on focusout while the pointer is still inside', async () => {
+    const { fix, trigger } = setup();
+    fix.componentInstance.trigger.set('hover');
+    fix.detectChanges();
+    trigger.dispatchEvent(new MouseEvent('mouseenter'));
+    trigger.dispatchEvent(new MouseEvent('mouseleave'));
+    const wrapper = panel()!.parentElement!;
+    wrapper.dispatchEvent(new MouseEvent('mouseenter'));
+    wrapper.dispatchEvent(new FocusEvent('focusout', { relatedTarget: document.body }));
+    await wait(160);
+    expect(panel()).not.toBeNull();
+    wrapper.dispatchEvent(new MouseEvent('mouseleave'));
+    await wait(160);
+    expect(panel()).toBeNull();
+  });
+
+  it('creates a hover-only hit area across the gap and removes it on close', () => {
+    const { fix, trigger } = setup();
+    trigger.click();
+    expect(document.querySelector('[data-kp-popover-bridge]')).toBeNull();
+    trigger.click();
+    fix.componentInstance.trigger.set('hover');
+    fix.detectChanges();
+    trigger.dispatchEvent(new MouseEvent('mouseenter'));
+    const bridge = document.querySelector<HTMLElement>('[data-kp-popover-bridge]')!;
+    expect(bridge).not.toBeNull();
+    expect(bridge.getAttribute('aria-hidden')).toBe('true');
+    expect(bridge.style.position).toBe('absolute');
+    expect(bridge.style.pointerEvents).toBe('auto');
+    expect(parseFloat(bridge.style.height)).toBeGreaterThan(0);
+    fix.componentInstance.dir.close();
+    expect(document.querySelector('[data-kp-popover-bridge]')).toBeNull();
+  });
+
+  it.each(['top', 'right', 'bottom', 'left'] as const)('places the gap bridge on the resolved %s side', (side) => {
+    const { fix, trigger } = setup();
+    const rect = (x: number, y: number, width: number, height: number) =>
+      ({ x, y, left: x, top: y, right: x + width, bottom: y + height, width, height, toJSON: () => ({}) });
+    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this === trigger ? rect(300, 300, 20, 20) : rect(0, 0, 120, 80);
+    });
+    try {
+      fix.componentInstance.trigger.set('hover');
+      fix.detectChanges();
+      fix.componentInstance.dir.kpPopoverPosition = side;
+      trigger.dispatchEvent(new MouseEvent('mouseenter'));
+      const wrapper = panel()!.parentElement!;
+      const bridge = wrapper.querySelector<HTMLElement>('[data-kp-popover-bridge]')!;
+      expect(wrapper.dataset['kpPopoverSide']).toBe(side);
+      expect(parseFloat(bridge.style.width)).toBeGreaterThan(0);
+      expect(parseFloat(bridge.style.height)).toBeGreaterThan(0);
+      if (side === 'bottom') expect(parseFloat(bridge.style.top)).toBeLessThan(0);
+      if (side === 'right') expect(parseFloat(bridge.style.left)).toBeLessThan(0);
+      if (side === 'top') expect(parseFloat(bridge.style.top)).toBe(80);
+      if (side === 'left') expect(parseFloat(bridge.style.left)).toBe(120);
+    } finally { bounds.mockRestore(); }
+  });
+
   it('does not render the panel until triggered', () => {
     setup();
     expect(panel()).toBeNull();
