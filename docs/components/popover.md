@@ -15,7 +15,7 @@ Import `KpPopoverDirective` from `@kanso-protocol/ui/popover`. The directive own
 </ng-template>
 ```
 
-The default trigger is click. Set `kpPopoverTrigger="hover"` for pointer and focus interaction. A hover panel remains open while the pointer or focus moves into it. Escape closes the panel. Outside pointer presses close it, and scrolling or resizing repositions it. For manual control, set `kpPopoverTrigger="manual"` and call `open()`, `close()`, or `toggle()` on the directive.
+The default trigger is click. Set `kpPopoverTrigger="hover"` for pointer and focus interaction. A hover panel remains open while the pointer crosses the transparent trigger/panel gap or stays in the panel. Keyboard-visible focus also keeps it open; focus left behind by a mouse click does not pin it open after pointer leave. Escape closes the panel. Outside pointer presses close it, and scrolling or resizing repositions it. For manual control, set `kpPopoverTrigger="manual"` and call `open()`, `close()`, or `toggle()` on the directive.
 
 The `kp-popover` component supplies the panel appearance. Existing overlay integrations can render this component inside their own overlay container.
 
